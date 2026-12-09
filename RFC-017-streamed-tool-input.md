@@ -14,8 +14,9 @@ subsection), Appendix B (methods), Changelog.
 
 ## 1. Summary
 
-A model writes a tool call token by token, and a host learns of the call only when the model's
-whole response has ended. For most tools that is the right moment. For a tool whose argument
+A model writes a tool call token by token, but a server learns of the call only as a finished
+`tools/call`, which a host sends once it has the whole call and, in practice, the whole
+response. For most tools that is the right moment. For a tool whose argument
 is long and whose effect is gradual (speech, a typed message appearing, a document being
 written into) it is late: the first word of the argument existed seconds before the server
 heard any of it.
@@ -73,8 +74,8 @@ decide how it lists a tool (RFC §5.2).
 
 - **`mcpl/streamInput`** is a non-empty string: the name of one **top-level** argument whose
   value is a JSON **string**. One argument per tool.
-- A value of any other type is malformed and ignored, as RFC-008 §3 has a host ignore a
-  malformed `mcpl/class`. The tool is then an ordinary tool.
+- A value of any other type is malformed: a host ignores it, and the tool is then an
+  ordinary tool.
 - The key is a hint to the host and is never shown to the model.
 
 ### 3.3 `tools/input/chunk` (Host → Server, Notification)
@@ -107,7 +108,8 @@ decide how it lists a tool (RFC §5.2).
 - Deltas concatenated in `index` order are a **prefix** of the value the declared argument has
   in the call, if the call follows.
 - A delta never ends inside a character: a host holds back a UTF-16 high surrogate until its
-  pair arrives.
+  pair arrives. A surrogate that no pair follows, or that the value ends on, is sent as it
+  is, as the call's own value carries it.
 - A stream begins with its first chunk. A host sends none for a call whose declared argument
   is absent, is not a string, or is empty.
 - `last` says the **argument** is complete, not the call. The model's response may go on for
@@ -134,7 +136,12 @@ The `tools/call` request for a call whose input was streamed carries the stream'
 
 The request is the stream's end. Its `arguments` are complete and **authoritative**: where
 they differ from what the chunks implied, the call is right. A `tools/call` without the key,
-or with an id the server knows no stream for, is an ordinary call.
+or with an id the server never saw a chunk for, is an ordinary call.
+
+A server that gave a stream up on its own (RFC §4.1) is not in that case: it saw the chunks
+and may have acted on them. It keeps the stream's id until the call or an abort arrives or
+the connection closes, and treats a call carrying it as that stream's end, reconciling with
+what it already did. It does not act on the whole argument a second time.
 
 ### 3.5 `tools/input/abort` (Host → Server, Notification)
 
@@ -155,7 +162,8 @@ nothing of the stream follows it.
 
 Delivery is best-effort, as for `inference/lifecycle` (SPEC §10.5): a host that crashes sends
 nothing. A server MUST treat the close of the connection as the abort of every stream open on
-it, and SHOULD bound how long an open stream may stay silent.
+it, and SHOULD bound how long an open stream may stay silent. A stream it gives up that way
+it stops acting on, and remembers (RFC §3.4).
 
 ### 4.2 When a host aborts
 
@@ -169,11 +177,16 @@ A host aborts a stream when it knows the call will not be sent as that stream's 
   arguments are unusable);
 - the call is going to another connection.
 
-### 4.3 What a host checks before the first chunk
+### 4.3 What a host checks before a chunk
 
 Chunks leave before anything that judges a whole call can run. A host MUST apply first what it
 can decide from the tool's name alone: it sends no chunk for a tool the calling agent may not
 call, or to a connection that is not serving or whose grant lacks `toolInput.streaming`.
+
+That holds for as long as the stream is open, not only at its first chunk. When the grant is
+withdrawn, or the agent may no longer call the tool, while the call is still being written,
+the host sends no further chunk and aborts the stream. The call, if it is still sent, is an
+ordinary one, without the `_meta` key.
 
 A host SHOULD NOT begin a stream in a round it may yet discard unseen for reasons unrelated to
 the call, where it knows that when the round begins.
@@ -240,16 +253,22 @@ early; whether to honour it late is the server's decision.
 
 The path is granted like the channel leaves: when the server advertises it and the operator's
 configuration does not mask it (RFC-002). It is **not** deny-by-default. What it gives a server
-is early sight of arguments addressed to its own tool, which it would have received in the
-call. The exposure beyond the call is bounded and specific:
+is early sight of arguments addressed to its own tool. It would have received them in the
+call, with one difference:
 
-- the text of a call the model began and the host then discarded or refused. The server sees
-  words the agent's turn, as finally committed, never said to it.
+- A call the model began and the host then discarded or refused never arrives, but its chunks
+  did: the declared argument's text so far and, on index 0, the other arguments that were
+  complete before it. The server sees what the agent's turn, as finally committed, never
+  said to it.
 
-An operator for whom that matters masks `toolInput.streaming` for the server. It carries no
-other server's data and no context.
+An argument is whatever the model wrote. It can quote the agent's context, or material that
+came from another server, and so can the arguments on index 0. The stream opens no path for
+such material that the call would not, but it delivers it earlier, and for calls that are
+never made. An operator for whom that matters masks `toolInput.streaming` for the server.
 
-A host MUST NOT send chunks for a tool to any connection but the one that lists that tool.
+A host MUST send a stream's chunks only to the connection that will receive the call: the
+one whose tool the model is calling. A tool of the same name listed by another connection is
+another tool, and that connection is sent nothing.
 
 ## 7. Interactions
 
@@ -268,15 +287,22 @@ A host MUST NOT send chunks for a tool to any connection but the one that lists 
 2. **§5.1–5.2:** `toolInput: boolean | { streaming?: boolean }` in server and host
    capabilities.
 3. **§6.2:** `toolInput.streaming` joins the capability-path vocabulary.
-4. **§10:** new subsection with RFC §3–§4.
-5. **§13.6 / RFC-008 §3:** `mcpl/streamInput` and `mcpl/toolCallId` join the defined `mcpl/`
+4. **§10:** new subsection with RFC §3–§4, the recipient rule that closes RFC §6, and the
+   exclusion of toolset `act` calls (RFC §7).
+5. **§13:** the trust note of RFC §6: what the path exposes beyond the call.
+6. **§13.6 / RFC-008 §3:** `mcpl/streamInput` and `mcpl/toolCallId` join the defined `mcpl/`
    `_meta` keys.
-6. **Appendix B, Changelog.**
+7. **Appendix B, Changelog.**
 
 ## 9. Conformance vectors
 
 To be frozen as executable vectors before Draft → Accepted. Each is a provider fragment
-sequence and host state, with the messages a conforming host sends.
+sequence and host state, with the messages a conforming host that streams the call sends.
+
+The vectors fix what the deltas join to, what index 0's `arguments` hold, that `last` closes
+the argument, and how the stream ends. Where a host cuts its chunks is its own choice: one
+that sends vector 2 as a single chunk, `delta: "Hi."` with `last: true`, conforms. A host
+that declines to stream a call (RFC §4.3) sends an ordinary call and fails none of them.
 
 1. **Whole stream.** Fragments `{"voice": "Ava", "te` · `xt": "Hello th` · `ere."}` then the
    call → chunk 0 `delta: "Hello th"`, `arguments: {"voice":"Ava"}`; chunk 1 `delta: "ere."`,
@@ -300,6 +326,18 @@ sequence and host state, with the messages a conforming host sends.
 11. **Agent may not call the tool.** → no chunk.
 12. **Malformed declaration.** `"mcpl/streamInput": true` → ignored; ordinary call.
 13. **Connection closes mid-stream.** Server side: every open stream is treated as aborted.
+14. **Turn cancelled mid-stream.** Chunks, then the turn is cancelled → `abort`.
+15. **Arguments that do not parse.** Chunks, then the call completes with arguments that are
+    not a JSON object → `abort`, no call.
+16. **Call goes elsewhere.** Chunks to one connection, then the call is sent to another →
+    `abort` where the chunks went; the other receives an ordinary call.
+17. **Two connections, one name.** Both list `say` with the key; the model calls one of them →
+    chunks and the call go to that connection only, and the other is sent nothing.
+18. **Toolset `act`.** The model calls a declared tool through `act` → no chunk.
+19. **Grant withdrawn mid-stream.** Chunks, then the grant is reduced → no further chunk,
+    `abort`; the call, if sent, has no `_meta` key.
+20. **Stream given up by the server.** Server side: after its own timeout, a call carrying the
+    stream's id is that stream's end, not an ordinary call.
 
 ## 10. Decisions and open questions
 

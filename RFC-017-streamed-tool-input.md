@@ -309,8 +309,8 @@ that declines to stream a call (RFC §4.3) sends an ordinary call and fails none
    `last: true`; `tools/call` with `_meta["mcpl/toolCallId"]`.
 2. **Argument first.** `{"text": "Hi.` · `", "voice": "Ava"}` → chunk 0 `delta: "Hi."`,
    `arguments: {}`; chunk 1 `delta: ""`, `last: true`; `voice` appears only in the call.
-3. **Escapes across fragments.** `\n`, `\"`, `é`, and a surrogate pair written as two
-   `\u` escapes, each cut mid-escape → deltas join to the parsed value; no delta ends on a
+3. **Escapes across fragments.** `\n`, `\"`, an `é` written as a `\u` escape, and a surrogate pair
+   written as two `\u` escapes, each cut mid-escape → deltas join to the parsed value; no delta ends on a
    high surrogate.
 4. **Not a string, or empty.** `{"text": null}`, `{"text": ["a"]}`, `{"text": ""}`, no `text`
    → no chunk, ordinary call.

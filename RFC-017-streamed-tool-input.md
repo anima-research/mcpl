@@ -213,7 +213,8 @@ finish the line) without waiting for the call. What it does on `last` is as spec
 what it did before it.
 
 On the call, a server reconciles: the declared argument's value in the call extends what was
-streamed (or equals it, after `last`), and the other arguments are now all known. An argument that arrived after the
+streamed (or equals it, after `last`), but for the exceptions of RFC §3.3, and the other
+arguments are now all known. An argument that arrived after the
 streamed one began (it was not in index 0's `arguments`) could not shape what the server did
 early; whether to honour it late is the server's decision. Where a late argument would change
 whom or what the action reaches (which device, which room), a server SHOULD NOT start before

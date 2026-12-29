@@ -1,0 +1,219 @@
+{
+  "spec": "MCPL v0.5 (SPEC.md §§16.1-16.7)",
+  "description": "Golden conformance vectors for MCPL v0.5 event tag syntax validation, reserved core vocabulary, normative core closure, mutual exclusion, advisory ontology isolation, and treatment rule evaluation.",
+  "reservedNamespaces": ["chat", "mcpl", "surface"],
+  "coreChatVocabulary": [
+    "chat:addressed",
+    "chat:mention",
+    "chat:reply",
+    "chat:dm",
+    "chat:ambient",
+    "chat:broadcast",
+    "chat:to-self",
+    "chat:from-human",
+    "chat:from-bot",
+    "chat:from-self",
+    "chat:from-agent",
+    "chat:edited",
+    "chat:deleted",
+    "chat:reaction",
+    "chat:reaction-remove",
+    "chat:system",
+    "chat:has-image",
+    "chat:has-audio",
+    "chat:has-file",
+    "chat:has-link",
+    "chat:command",
+    "chat:private",
+    "chat:group",
+    "chat:thread"
+  ],
+  "attentionTags": [
+    "chat:addressed",
+    "surface:turn",
+    "surface:alert"
+  ],
+  "syntaxVectors": [
+    { "name": "valid-reserved-chat", "tag": "chat:mention", "valid": true, "namespace": "chat", "reserved": true },
+    { "name": "valid-reserved-mcpl", "tag": "mcpl:coalesced", "valid": true, "namespace": "mcpl", "reserved": true },
+    { "name": "valid-reserved-surface", "tag": "surface:turn", "valid": true, "namespace": "surface", "reserved": true },
+    { "name": "valid-producer-simple", "tag": "discord:slash-command", "valid": true, "namespace": "discord", "reserved": false },
+    { "name": "valid-faceted-key-value", "tag": "robotics:severity=high", "valid": true, "namespace": "robotics", "reserved": false },
+    { "name": "invalid-bare-unnamespaced", "tag": "mention", "valid": false },
+    { "name": "invalid-empty-string", "tag": "", "valid": false },
+    { "name": "invalid-empty-namespace", "tag": ":mention", "valid": false },
+    { "name": "invalid-empty-value", "tag": "chat:", "valid": false },
+    { "name": "invalid-whitespace-in-tag", "tag": "chat:my mention", "valid": false },
+    { "name": "invalid-empty-facet-key", "tag": "robotics:=high", "valid": false },
+    { "name": "invalid-empty-facet-value", "tag": "robotics:severity=", "valid": false },
+    { "name": "invalid-non-string", "tag": 42, "valid": false }
+  ],
+  "closureVectors": [
+    {
+      "name": "mention-implies-addressed",
+      "input": ["chat:mention", "chat:from-human"],
+      "acceptedImplies": {},
+      "unacceptedProducerImplies": {},
+      "expected": ["chat:addressed", "chat:from-human", "chat:mention"]
+    },
+    {
+      "name": "reply-implies-addressed",
+      "input": ["chat:reply"],
+      "acceptedImplies": {},
+      "unacceptedProducerImplies": {},
+      "expected": ["chat:addressed", "chat:reply"]
+    },
+    {
+      "name": "dm-implies-addressed-and-private",
+      "input": ["chat:dm"],
+      "acceptedImplies": {},
+      "unacceptedProducerImplies": {},
+      "expected": ["chat:addressed", "chat:dm", "chat:private"]
+    },
+    {
+      "name": "mutual-exclusion-drops-ambient-when-addressed-direct",
+      "input": ["chat:addressed", "chat:ambient", "chat:group"],
+      "acceptedImplies": {},
+      "unacceptedProducerImplies": {},
+      "expected": ["chat:addressed", "chat:group"]
+    },
+    {
+      "name": "mutual-exclusion-drops-ambient-after-closure",
+      "input": ["chat:mention", "chat:ambient"],
+      "acceptedImplies": {},
+      "unacceptedProducerImplies": {},
+      "expected": ["chat:addressed", "chat:mention"]
+    },
+    {
+      "name": "system-notice-preserved-with-dm-while-ambient-dropped",
+      "input": ["chat:dm", "chat:system", "chat:ambient"],
+      "acceptedImplies": {},
+      "unacceptedProducerImplies": {},
+      "expected": ["chat:addressed", "chat:dm", "chat:private", "chat:system"]
+    },
+    {
+      "name": "system-notice-with-ambient-kept-when-not-addressed",
+      "input": ["chat:system", "chat:ambient", "chat:group"],
+      "acceptedImplies": {},
+      "unacceptedProducerImplies": {},
+      "expected": ["chat:ambient", "chat:group", "chat:system"]
+    },
+    {
+      "name": "unaccepted-producer-implies-not-applied",
+      "input": ["untrusted:ping"],
+      "acceptedImplies": {},
+      "unacceptedProducerImplies": {
+        "untrusted:ping": ["chat:addressed"]
+      },
+      "expected": ["untrusted:ping"]
+    },
+    {
+      "name": "accepted-producer-implies-transitive-and-cycle-safe",
+      "input": ["sensor:door-open"],
+      "acceptedImplies": {
+        "sensor:door-open": ["sensor:perimeter", "sensor:cycle-a"],
+        "sensor:cycle-a": ["sensor:cycle-b"],
+        "sensor:cycle-b": ["sensor:cycle-a", "sensor:door-open"]
+      },
+      "unacceptedProducerImplies": {},
+      "expected": ["sensor:cycle-a", "sensor:cycle-b", "sensor:door-open", "sensor:perimeter"]
+    },
+    {
+      "name": "deduplication-as-unordered-set",
+      "input": ["chat:mention", "chat:mention", "chat:addressed", "discord:thread"],
+      "acceptedImplies": {},
+      "unacceptedProducerImplies": {},
+      "expected": ["chat:addressed", "chat:mention", "discord:thread"]
+    },
+    {
+      "name": "reaction-remove-distinct-from-reaction",
+      "input": ["chat:reaction-remove"],
+      "acceptedImplies": {},
+      "unacceptedProducerImplies": {},
+      "expected": ["chat:reaction-remove"]
+    }
+  ],
+  "treatmentVectors": [
+    {
+      "name": "closure-enables-umbrella-rule-match",
+      "emittedTags": ["chat:dm", "chat:from-human"],
+      "source": "discord",
+      "channel": "dm-1",
+      "consumerRules": [
+        { "tagsAll": ["chat:addressed", "chat:private"], "tagsNone": ["chat:from-self"], "behavior": "immediate" },
+        { "tagsAny": ["chat:*"], "behavior": "mute" }
+      ],
+      "hostDefault": "mute",
+      "expectedBehavior": "immediate",
+      "expectedDecided": true,
+      "expectedIsAttention": true
+    },
+    {
+      "name": "tagsNone-prevents-match-on-self-authored-event",
+      "emittedTags": ["chat:dm", "chat:from-self"],
+      "source": "discord",
+      "channel": "dm-1",
+      "consumerRules": [
+        { "tagsAny": ["chat:addressed"], "tagsNone": ["chat:from-self"], "behavior": "immediate" },
+        { "tagsAny": ["chat:from-self"], "behavior": "mute" }
+      ],
+      "hostDefault": "mute",
+      "expectedBehavior": "mute",
+      "expectedDecided": true,
+      "expectedIsAttention": true
+    },
+    {
+      "name": "glob-namespace-matcher-decides-events",
+      "emittedTags": ["robotics:battery=low"],
+      "source": "robot-1",
+      "channel": "telemetry",
+      "consumerRules": [
+        { "tagsAny": ["robotics:*"], "behavior": { "debounce": 5000 } }
+      ],
+      "hostDefault": "mute",
+      "expectedBehavior": { "debounce": 5000 },
+      "expectedDecided": true,
+      "expectedIsAttention": false
+    },
+    {
+      "name": "catch-all-wildcard-rule-leaves-attention-event-undecided",
+      "emittedTags": ["surface:alert"],
+      "source": "new-server",
+      "channel": "main",
+      "consumerRules": [
+        { "tagsAny": ["*"], "behavior": "mute" }
+      ],
+      "hostDefault": "mute",
+      "expectedBehavior": "mute",
+      "expectedDecided": false,
+      "expectedIsAttention": true
+    },
+    {
+      "name": "unaccepted-suggested-treatment-ignored",
+      "emittedTags": ["spam:promo"],
+      "source": "untrusted-server",
+      "channel": "general",
+      "consumerRules": [],
+      "unacceptedSuggestedTreatment": [
+        { "tagsAny": ["spam:promo"], "behavior": "immediate" }
+      ],
+      "hostDefault": "mute",
+      "expectedBehavior": "mute",
+      "expectedDecided": false,
+      "expectedIsAttention": false
+    },
+    {
+      "name": "reaction-remove-does-not-trigger-reaction-wake-rule",
+      "emittedTags": ["chat:reaction-remove"],
+      "source": "discord",
+      "channel": "general",
+      "consumerRules": [
+        { "tagsAny": ["chat:reaction"], "behavior": "immediate" }
+      ],
+      "hostDefault": "mute",
+      "expectedBehavior": "mute",
+      "expectedDecided": false,
+      "expectedIsAttention": false
+    }
+  ]
+}

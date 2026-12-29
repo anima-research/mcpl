@@ -1,0 +1,422 @@
+{
+  "spec": "MCPL v0.5 (SPEC.md §§5.1, 5.3, 5.4, 6.2, 6.4, 6.7; AUDIT-001 §2.8)",
+  "description": "Golden conformance vectors for MCPL v0.5 capability path tree expansion, single-segment wildcard matching, grant masking, policy update state transitions, and fail-closed feature-set derivation.",
+  "vocabulary": [
+    "pushEvents",
+    "tools",
+    "modelInfo",
+    "inferenceRequest",
+    "inferenceRequest.streaming",
+    "inferenceLifecycle",
+    "contextHooks.beforeInference.observe",
+    "contextHooks.beforeInference.inject.system",
+    "contextHooks.beforeInference.inject.beforeUser",
+    "contextHooks.beforeInference.inject.afterUser",
+    "channels.register",
+    "channels.lifecycle",
+    "channels.publish",
+    "channels.incoming",
+    "channels.streaming",
+    "channels.acknowledge",
+    "channels.typing"
+  ],
+  "patternMatchVectors": [
+    {
+      "name": "exact-depth-1",
+      "pattern": "pushEvents",
+      "path": "pushEvents",
+      "expected": true
+    },
+    {
+      "name": "exact-depth-4",
+      "pattern": "contextHooks.beforeInference.inject.system",
+      "path": "contextHooks.beforeInference.inject.system",
+      "expected": true
+    },
+    {
+      "name": "exact-mismatch",
+      "pattern": "channels.publish",
+      "path": "channels.incoming",
+      "expected": false
+    },
+    {
+      "name": "wildcard-single-segment-matches-child",
+      "pattern": "channels.*",
+      "path": "channels.publish",
+      "expected": true
+    },
+    {
+      "name": "wildcard-single-segment-not-subtree",
+      "pattern": "channels.*",
+      "path": "channels.publish.anything",
+      "expected": false
+    },
+    {
+      "name": "wildcard-depth-2-does-not-match-depth-4",
+      "pattern": "contextHooks.*",
+      "path": "contextHooks.beforeInference.inject.system",
+      "expected": false
+    },
+    {
+      "name": "wildcard-depth-2-does-not-match-depth-3",
+      "pattern": "contextHooks.*",
+      "path": "contextHooks.beforeInference.observe",
+      "expected": false
+    },
+    {
+      "name": "wildcard-depth-4-matches-inject-leaves",
+      "pattern": "contextHooks.beforeInference.inject.*",
+      "path": "contextHooks.beforeInference.inject.beforeUser",
+      "expected": true
+    },
+    {
+      "name": "wildcard-multi-segment-positional",
+      "pattern": "contextHooks.*.inject.*",
+      "path": "contextHooks.beforeInference.inject.afterUser",
+      "expected": true
+    },
+    {
+      "name": "bare-star-matches-depth-1-only",
+      "pattern": "*",
+      "path": "pushEvents",
+      "expected": true
+    },
+    {
+      "name": "bare-star-does-not-match-depth-2",
+      "pattern": "*",
+      "path": "channels.publish",
+      "expected": false
+    },
+    {
+      "name": "bare-parent-does-not-grant-leaf",
+      "pattern": "channels",
+      "path": "channels.publish",
+      "expected": false
+    },
+    {
+      "name": "bare-parent-contextHooks-does-not-grant-observe",
+      "pattern": "contextHooks.beforeInference",
+      "path": "contextHooks.beforeInference.observe",
+      "expected": false
+    },
+    {
+      "name": "no-double-star-subtree-wildcard",
+      "pattern": "contextHooks.**",
+      "path": "contextHooks.beforeInference.inject.system",
+      "expected": false
+    },
+    {
+      "name": "no-partial-segment-glob",
+      "pattern": "channels.pub*",
+      "path": "channels.publish",
+      "expected": false
+    },
+    {
+      "name": "empty-pattern-matches-nothing",
+      "pattern": "",
+      "path": "pushEvents",
+      "expected": false
+    }
+  ],
+  "advertisementVectors": [
+    {
+      "name": "boolean-shorthand-expands-full-subtrees",
+      "initializeCapabilities": {
+        "tools": {},
+        "experimental": {
+          "mcpl": {
+            "version": "0.5",
+            "pushEvents": true,
+            "inferenceRequest": true,
+            "contextHooks": { "beforeInference": true },
+            "channels": true
+          }
+        }
+      },
+      "expectedPaths": [
+        "channels.acknowledge",
+        "channels.incoming",
+        "channels.lifecycle",
+        "channels.publish",
+        "channels.register",
+        "channels.streaming",
+        "channels.typing",
+        "contextHooks.beforeInference.inject.afterUser",
+        "contextHooks.beforeInference.inject.beforeUser",
+        "contextHooks.beforeInference.inject.system",
+        "contextHooks.beforeInference.observe",
+        "inferenceRequest",
+        "inferenceRequest.streaming",
+        "pushEvents",
+        "tools"
+      ]
+    },
+    {
+      "name": "nested-mcpl-tools-ignored-without-outer-tools",
+      "initializeCapabilities": {
+        "experimental": {
+          "mcpl": {
+            "version": "0.5",
+            "tools": true,
+            "pushEvents": true
+          }
+        }
+      },
+      "expectedPaths": ["pushEvents"]
+    },
+    {
+      "name": "depth-4-granular-inject-and-streaming-flags",
+      "initializeCapabilities": {
+        "experimental": {
+          "mcpl": {
+            "version": "0.5",
+            "inferenceRequest": { "streaming": false },
+            "contextHooks": {
+              "beforeInference": {
+                "observe": true,
+                "inject": {
+                  "system": false,
+                  "beforeUser": true,
+                  "afterUser": false
+                }
+              }
+            },
+            "channels": {
+              "register": true,
+              "publish": true,
+              "streaming": true,
+              "incoming": false
+            }
+          }
+        }
+      },
+      "expectedPaths": [
+        "channels.publish",
+        "channels.register",
+        "channels.streaming",
+        "contextHooks.beforeInference.inject.beforeUser",
+        "contextHooks.beforeInference.observe",
+        "inferenceRequest"
+      ]
+    },
+    {
+      "name": "false-null-and-unknown-members-produce-no-capabilities",
+      "initializeCapabilities": {
+        "experimental": {
+          "mcpl": {
+            "version": "0.5",
+            "pushEvents": false,
+            "modelInfo": null,
+            "rollback": true,
+            "unknownFutureCap": { "deep": true }
+          }
+        }
+      },
+      "expectedPaths": []
+    }
+  ],
+  "grantMaskVectors": [
+    {
+      "name": "depth-4-system-inject-masked-while-other-leaves-granted",
+      "advertised": {
+        "tools": {},
+        "experimental": {
+          "mcpl": {
+            "version": "0.5",
+            "inferenceRequest": { "streaming": true },
+            "contextHooks": { "beforeInference": true },
+            "channels": { "register": true, "publish": true, "streaming": true }
+          }
+        }
+      },
+      "hostAllowPatterns": [
+        "tools",
+        "inferenceRequest",
+        "contextHooks.beforeInference.observe",
+        "contextHooks.beforeInference.inject.beforeUser",
+        "contextHooks.beforeInference.inject.afterUser",
+        "channels.*"
+      ],
+      "expectedEffective": [
+        "channels.publish",
+        "channels.register",
+        "channels.streaming",
+        "contextHooks.beforeInference.inject.afterUser",
+        "contextHooks.beforeInference.inject.beforeUser",
+        "contextHooks.beforeInference.observe",
+        "inferenceRequest",
+        "tools"
+      ],
+      "expectedDenied": [
+        "contextHooks.beforeInference.inject.system",
+        "inferenceRequest.streaming"
+      ],
+      "checks": [
+        { "path": "contextHooks.beforeInference.inject.system", "granted": false },
+        { "path": "contextHooks.beforeInference.inject.beforeUser", "granted": true },
+        { "path": "inferenceRequest", "granted": true },
+        { "path": "inferenceRequest.streaming", "granted": false },
+        { "path": "channels.streaming", "granted": true }
+      ]
+    },
+    {
+      "name": "host-cannot-grant-unadvertised-capability",
+      "advertised": {
+        "experimental": {
+          "mcpl": {
+            "version": "0.5",
+            "channels": { "publish": true }
+          }
+        }
+      },
+      "hostAllowPatterns": ["channels.*", "pushEvents"],
+      "expectedEffective": ["channels.publish"],
+      "expectedDenied": [],
+      "checks": [
+        { "path": "channels.publish", "granted": true },
+        { "path": "channels.register", "granted": false },
+        { "path": "pushEvents", "granted": false }
+      ]
+    },
+    {
+      "name": "empty-allow-policy-denies-everything",
+      "advertised": {
+        "tools": {},
+        "experimental": {
+          "mcpl": {
+            "version": "0.5",
+            "pushEvents": true
+          }
+        }
+      },
+      "hostAllowPatterns": [],
+      "expectedEffective": [],
+      "expectedDenied": ["pushEvents", "tools"],
+      "checks": [
+        { "path": "pushEvents", "granted": false },
+        { "path": "tools", "granted": false }
+      ]
+    }
+  ],
+  "policyUpdateVectors": [
+    {
+      "name": "request-establishes-grant-and-ready",
+      "previous": null,
+      "form": "request",
+      "params": {
+        "effectiveCapabilities": ["tools", "channels.publish"],
+        "deniedCapabilities": ["pushEvents"],
+        "enabled": ["chat.send"]
+      },
+      "expectedMalformed": false,
+      "expectedReady": true,
+      "expectedEffective": ["tools", "channels.publish"],
+      "expectedEnabled": ["chat.send"],
+      "expectedDisabled": []
+    },
+    {
+      "name": "request-absent-effectiveCapabilities-grants-nothing",
+      "previous": {
+        "effectiveCapabilities": ["tools", "pushEvents"],
+        "enabledFeatureSets": null,
+        "disabledFeatureSets": [],
+        "ready": true
+      },
+      "form": "request",
+      "params": {},
+      "expectedMalformed": false,
+      "expectedReady": true,
+      "expectedEffective": [],
+      "expectedEnabled": null,
+      "expectedDisabled": []
+    },
+    {
+      "name": "request-conflicting-effective-and-denied-fails-closed",
+      "previous": {
+        "effectiveCapabilities": ["tools"],
+        "enabledFeatureSets": null,
+        "disabledFeatureSets": [],
+        "ready": true
+      },
+      "form": "request",
+      "params": {
+        "effectiveCapabilities": ["tools", "pushEvents"],
+        "deniedCapabilities": ["pushEvents"]
+      },
+      "expectedMalformed": true,
+      "expectedConflicts": ["pushEvents"],
+      "expectedReady": false,
+      "expectedEffective": []
+    },
+    {
+      "name": "notification-cannot-widen-or-establish-ready-but-disabled-subtracts",
+      "previous": {
+        "effectiveCapabilities": ["tools"],
+        "enabledFeatureSets": ["a", "b"],
+        "disabledFeatureSets": [],
+        "ready": false
+      },
+      "form": "notification",
+      "params": {
+        "effectiveCapabilities": ["tools", "pushEvents"],
+        "enabled": ["a", "b", "c"],
+        "disabled": ["b"]
+      },
+      "expectedMalformed": false,
+      "expectedReady": false,
+      "expectedEffective": ["tools"],
+      "expectedEnabled": ["a", "b"],
+      "expectedDisabled": ["b"],
+      "expectedDiscarded": ["effectiveCapabilities", "enabled"]
+    }
+  ],
+  "featureSetDerivationVectors": [
+    {
+      "name": "fail-closed-uses-and-capability-denial",
+      "featureSets": {
+        "memory.retrieval": {
+          "description": "Retrieve memories",
+          "uses": [
+            "contextHooks.beforeInference.observe",
+            "contextHooks.beforeInference.inject.beforeUser"
+          ]
+        },
+        "memory.system": {
+          "description": "Inject system prompt",
+          "uses": [
+            "contextHooks.beforeInference.observe",
+            "contextHooks.beforeInference.inject.system"
+          ]
+        },
+        "broken.empty": {
+          "description": "Empty uses",
+          "uses": []
+        },
+        "broken.unknown": {
+          "description": "Unknown capability",
+          "uses": ["tools", "magic.power"]
+        }
+      },
+      "effectiveCapabilities": [
+        "tools",
+        "contextHooks.beforeInference.observe",
+        "contextHooks.beforeInference.inject.beforeUser"
+      ],
+      "expectedEnabled": ["memory.retrieval"],
+      "expectedDisabled": {
+        "memory.system": {
+          "reason": "capability_denied",
+          "missingCapabilities": ["contextHooks.beforeInference.inject.system"]
+        },
+        "broken.empty": {
+          "reason": "invalid_uses",
+          "missingCapabilities": []
+        },
+        "broken.unknown": {
+          "reason": "invalid_uses",
+          "missingCapabilities": ["magic.power"]
+        }
+      }
+    }
+  ]
+}

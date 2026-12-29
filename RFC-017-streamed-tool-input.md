@@ -105,8 +105,9 @@ decide how it lists a tool (RFC §5.2).
 | `last` | `true` | **On the final chunk only.** The argument's value is complete: the deltas so far are all of it. Absent otherwise. |
 | `arguments` | `object` | **On index 0 only.** The call's other top-level arguments that were complete before the declared argument's value began. `{}` when there were none. |
 
-- Deltas concatenated in `index` order are a **prefix** of the value the declared argument has
-  in the call, if the call follows.
+- Deltas concatenated in `index` order are a **prefix** of the value the model wrote for the
+  declared argument. The call has that value unless the host changed it before sending, or the
+  model wrote the argument twice; then the call is right (RFC §3.4).
 - A delta never ends inside a character: a host holds back a UTF-16 high surrogate until its
   pair arrives. A surrogate that no pair follows, or that the value ends on, is sent as it
   is, as the call's own value carries it.
@@ -183,10 +184,11 @@ Chunks leave before anything that judges a whole call can run. A host MUST apply
 can decide from the tool's name alone: it sends no chunk for a tool the calling agent may not
 call, or to a connection that is not serving or whose grant lacks `toolInput.streaming`.
 
-That holds for as long as the stream is open, not only at its first chunk. When the grant is
-withdrawn, or the agent may no longer call the tool, while the call is still being written,
-the host sends no further chunk and aborts the stream. The call, if it is still sent, is an
-ordinary one, without the `_meta` key.
+That holds for as long as the argument is being written, not only at the first chunk. When the
+grant is withdrawn, or the agent may no longer call the tool, before `last`, the host sends no
+further chunk and aborts the stream. The call, if it is still sent, is an ordinary one,
+without the `_meta` key. After `last` there is nothing left to withhold: the call, if it is
+sent, ends the stream as usual (RFC §3.4), so that the server doesn't take it for a new one.
 
 A host SHOULD NOT begin a stream in a round it may yet discard unseen for reasons unrelated to
 the call, where it knows that when the round begins.
@@ -213,7 +215,18 @@ what it did before it.
 On the call, a server reconciles: the declared argument's value in the call extends what was
 streamed (or equals it, after `last`), and the other arguments are now all known. An argument that arrived after the
 streamed one began (it was not in index 0's `arguments`) could not shape what the server did
-early; whether to honour it late is the server's decision.
+early; whether to honour it late is the server's decision. Where a late argument would change
+whom or what the action reaches (which device, which room), a server SHOULD NOT start before
+it knows: it leaves a call whose index 0 doesn't settle that to the `tools/call`.
+
+What a server did early, it did when it did it. A server that records its actions, or shows
+them to others, does so as of then, not as of the call: by the call its state may have
+changed.
+
+A stream that ended without its call may be followed by another call for the same thing: a
+retried response, or an ordinary call on a new connection after this one closed. Nothing in
+the protocol ties the two together, so an effect that began before an abort can happen again.
+A server that cannot accept that does not declare the key.
 
 ### 4.5 Ordering against other methods
 
@@ -234,7 +247,8 @@ early; whether to honour it late is the server's decision.
   Input streamed that way is not validated by the provider, so a host must be ready for a call
   whose arguments do not parse, and aborts its stream.
 - Decode as the fragments arrive. Fragments are cut anywhere, inside escapes included.
-- Send the declared argument only. A host does not forward raw provider fragments: their
+- Send the declared argument, and on index 0 the arguments before it, only. A host does not
+  forward raw provider fragments: their
   encoding is the provider's, and a server written against one provider's fragments would not
   work with another's.
 
@@ -334,8 +348,9 @@ that declines to stream a call (RFC §4.3) sends an ordinary call and fails none
 17. **Two connections, one name.** Both list `say` with the key; the model calls one of them →
     chunks and the call go to that connection only, and the other is sent nothing.
 18. **Toolset `act`.** The model calls a declared tool through `act` → no chunk.
-19. **Grant withdrawn mid-stream.** Chunks, then the grant is reduced → no further chunk,
-    `abort`; the call, if sent, has no `_meta` key.
+19. **Grant withdrawn mid-stream.** Chunks, then the grant is reduced before `last` → no
+    further chunk, `abort`; the call, if sent, has no `_meta` key. Reduced after `last` → the
+    call carries the key, and no `abort`.
 20. **Stream given up by the server.** Server side: after its own timeout, a call carrying the
     stream's id is that stream's end, not an ordinary call.
 
